@@ -4,6 +4,7 @@ package tools;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
+import java.lang.management.ManagementFactory;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutionException;
@@ -13,9 +14,12 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
+import com.sun.management.ThreadMXBean;
+
 public class Benchmark {
 
     private static final long TIME_LIMIT = 5;
+    private static final ThreadMXBean MEMORY_BEAN = createMemoryBean();
 
     // Common interface for both algorithms
     @FunctionalInterface
@@ -31,6 +35,7 @@ public class Benchmark {
         private final int selectedCount;
         private final int trial;
         private final double executionTime;
+        private final long allocatedBytes;
         private final boolean timedOut;
 
         public BenchmarkResult(
@@ -39,6 +44,7 @@ public class Benchmark {
                 int selectedCount,
                 int trial,
                 double executionTime,
+                long allocatedBytes,
                 boolean timedOut) {
 
             this.algorithmName = algorithmName;
@@ -46,6 +52,7 @@ public class Benchmark {
             this.selectedCount = selectedCount;
             this.trial = trial;
             this.executionTime = executionTime;
+            this.allocatedBytes = allocatedBytes;
             this.timedOut = timedOut;
         }
 
@@ -69,6 +76,10 @@ public class Benchmark {
             return executionTime;
         }
 
+        public long getAllocatedBytes() {
+            return allocatedBytes;
+        }
+
         public boolean isTimedOut() {
             return timedOut;
         }
@@ -84,28 +95,31 @@ public class Benchmark {
         ExecutorService executor =
                 Executors.newSingleThreadExecutor();
 
-        long startTime = System.nanoTime();
-
-        Future<List<Event>> future = executor.submit(
-                () -> algorithm.run(new ArrayList<>(events))
-        );
+        Future<RunMeasurement> future = executor.submit(() -> {
+            List<Event> algorithmInput = new ArrayList<>(events);
+            long threadId = Thread.currentThread().getId();
+            long allocatedBefore = getAllocatedBytes(threadId);
+            long startTime = System.nanoTime();
+            List<Event> selected = algorithm.run(algorithmInput);
+            long executionTime = System.nanoTime() - startTime;
+            long allocatedAfter = getAllocatedBytes(threadId);
+            long allocatedBytes = allocatedBefore < 0 || allocatedAfter < 0
+                ? -1 : allocatedAfter - allocatedBefore;
+            return new RunMeasurement(selected.size(), executionTime, allocatedBytes);
+        });
 
         try {
 
-            List<Event> selected =
+                RunMeasurement measurement =
                     future.get(TIME_LIMIT, TimeUnit.MINUTES);
-
-            long endTime = System.nanoTime();
-
-            double time =
-                    (endTime - startTime) / 1_000_000.0;
 
             return new BenchmarkResult(
                     name,
                     events.size(),
-                    selected.size(),
+                    measurement.selectedCount,
                     trial,
-                    time,
+                    measurement.executionTimeNanos / 1_000_000.0,
+                    measurement.allocatedBytes,
                     false
             );
 
@@ -119,6 +133,7 @@ public class Benchmark {
                     -1,
                     trial,
                     TIME_LIMIT * 60_000.0,
+                    -1,
                     true
             );
 
@@ -139,6 +154,43 @@ public class Benchmark {
         } finally {
 
             executor.shutdownNow();
+        }
+    }
+
+    private static ThreadMXBean createMemoryBean() {
+        java.lang.management.ThreadMXBean bean = ManagementFactory.getThreadMXBean();
+        if (!(bean instanceof ThreadMXBean)) {
+            return null;
+        }
+
+        ThreadMXBean allocationBean = (ThreadMXBean) bean;
+        if (!allocationBean.isThreadAllocatedMemorySupported()) {
+            return null;
+        }
+
+        try {
+            if (!allocationBean.isThreadAllocatedMemoryEnabled()) {
+                allocationBean.setThreadAllocatedMemoryEnabled(true);
+            }
+            return allocationBean;
+        } catch (SecurityException | UnsupportedOperationException e) {
+            return null;
+        }
+    }
+
+    private static long getAllocatedBytes(long threadId) {
+        return MEMORY_BEAN == null ? -1 : MEMORY_BEAN.getThreadAllocatedBytes(threadId);
+    }
+
+    private static class RunMeasurement {
+        private final int selectedCount;
+        private final long executionTimeNanos;
+        private final long allocatedBytes;
+
+        private RunMeasurement(int selectedCount, long executionTimeNanos, long allocatedBytes) {
+            this.selectedCount = selectedCount;
+            this.executionTimeNanos = executionTimeNanos;
+            this.allocatedBytes = allocatedBytes;
         }
     }
 
@@ -188,6 +240,21 @@ public class Benchmark {
         return count == 0 ? -1 : total / count;
     }
 
+    public static double calculateAverageAllocatedBytes(
+            List<BenchmarkResult> results) {
+        double total = 0;
+        int count = 0;
+
+        for (BenchmarkResult result : results) {
+            if (!result.isTimedOut() && result.getAllocatedBytes() >= 0) {
+                total += result.getAllocatedBytes();
+                count++;
+            }
+        }
+
+        return count == 0 ? -1 : total / count;
+    }
+
     // Exports results to CSV
     public static void exportToCSV(
             List<BenchmarkResult> results,
@@ -197,18 +264,19 @@ public class Benchmark {
                      new PrintWriter(new FileWriter(filePath))) {
 
             writer.println(
-                    "Algorithm,Event Count,Trial,Selected Events,Time (ms),Status"
+                    "Algorithm,Event Count,Trial,Selected Events,Time (ms),Allocated Bytes,Status"
             );
 
             for (BenchmarkResult result : results) {
 
                 writer.printf(
-                        "%s,%d,%d,%d,%.3f,%s%n",
+                        "%s,%d,%d,%d,%.3f,%d,%s%n",
                         result.getAlgorithmName(),
                         result.getEventCount(),
                         result.getTrial(),
                         result.getSelectedCount(),
                         result.getExecutionTime(),
+                        result.getAllocatedBytes(),
                         result.isTimedOut() ? "TIMEOUT" : "COMPLETED"
                 );
             }

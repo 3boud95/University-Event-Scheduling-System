@@ -1,11 +1,16 @@
-10
-Event1 15 19
-Event2 39 40
-Event3 37 38
-Event4 43 48
-Event5 19 24
-Event6 24 29
-Event7 7 12
-Event8 29 34
-Event9 19 20
-Event10 45 52
+15
+CheckIn 8 9
+Opening 9 10
+AIWorkshop 9 12
+Robotics 10 12
+ResearchTalk 11 13
+DesignSprint 12 14
+Lunch 13 14
+CareerPanel 14 16
+StartupPitch 14 17
+ArtShowcase 15 18
+Networking 16 17
+Awards 17 18
+Closing 18 19
+FilmScreening 10 15
+VolunteerMeet 8 10

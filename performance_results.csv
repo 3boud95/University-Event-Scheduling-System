@@ -1,0 +1,9 @@
+algorithm,event_count,selected_events,average_time_ms,average_allocated_bytes_per_run,measured_runs,warmup_runs,input_seed
+"Brute Force",5,4,0.110920,192,5,2,20261218
+"Greedy",5,4,0.016340,192,5,2,20261218
+"Brute Force",10,5,0.359640,160,5,2,20261218
+"Greedy",10,5,0.038040,208,5,2,20261218
+"Brute Force",15,8,2.958620,240,5,2,20261218
+"Greedy",15,8,0.069900,232,5,2,20261218
+"Brute Force",20,9,46.165800,344,5,2,20261218
+"Greedy",20,9,0.022800,248,5,2,20261218

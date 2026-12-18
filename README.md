@@ -133,9 +133,30 @@ At this leaf, the candidate is compatible and contains 7 events. The algorithm k
 
 ## Benchmark Output
 
-Each algorithm runs once as a warm-up, then runs three measured trials. The warm-up is excluded from the displayed results and average. Each run has a five-minute timeout. The output shows each trial's selected-event count and runtime, followed by the average of completed trials.
+Each algorithm runs once as a warm-up, then runs three measured trials. The warm-up is excluded from the displayed results and averages. Each run has a five-minute timeout. The output shows each trial's selected-event count, execution time, and allocated bytes, followed by the averages of completed trials.
 
-After the individual trial tables, the program prints a side-by-side comparison of selected-event counts and average runtimes, followed by a horizontal runtime chart. The chart bars are scaled relative to the slower completed average; they compare these measurements for the current input and are not a complexity plot.
+Execution time is measured around the algorithm call, excluding executor startup and the input-list copy. Allocated memory is measured with the JVM's per-thread allocation counter around that same call. It reports bytes allocated during the call, not peak heap use or memory retained afterward. If the JVM does not support thread-allocation measurements, memory is shown as unavailable. `Benchmark.exportToCSV` includes an `Allocated Bytes` column in its CSV output.
+
+After the individual trial tables, the program prints a side-by-side comparison of selected-event counts, average runtimes, and average allocated bytes, followed by relative runtime and allocation charts. These compare measurements for the current input and are not complexity plots.
+
+### Performance Measurements
+
+The following measurements were collected for deterministic inputs generated with seed `20261218`. Each algorithm was warmed up twice and measured over five runs for each event count. Runtime is the mean per run. Memory is the mean number of bytes allocated by the algorithm on the current thread per run; it is not peak heap usage or memory retained after the algorithm returns. Results can vary by JVM, hardware, and system load.
+
+![Brute Force and Greedy memory allocation and execution time comparison](Code_Generated_Image.png)
+
+| Algorithm | Events | Selected Events | Average Time (ms) | Average Allocated Memory (bytes/run) |
+|---|---:|---:|---:|---:|
+| Brute Force | 5 | 4 | 0.110920 | 192 |
+| Greedy | 5 | 4 | 0.016340 | 192 |
+| Brute Force | 10 | 5 | 0.359640 | 160 |
+| Greedy | 10 | 5 | 0.038040 | 208 |
+| Brute Force | 15 | 8 | 2.958620 | 240 |
+| Greedy | 15 | 8 | 0.069900 | 232 |
+| Brute Force | 20 | 9 | 46.165800 | 344 |
+| Greedy | 20 | 9 | 0.022800 | 248 |
+
+The raw measurements are available in [performance_results.csv](performance_results.csv). Small timing differences, especially for the Greedy algorithm, are sensitive to JVM and machine noise; use the results as an observed comparison rather than a universal performance guarantee.
 
 ## Project Structure
 
@@ -153,4 +174,6 @@ src/
 		Benchmark.java
 		Event.java
 sample.txt
+performance_results.csv
+Code_Generated_Image.png
 ```

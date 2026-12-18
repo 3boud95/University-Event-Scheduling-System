@@ -74,24 +74,32 @@ public class OutputHandler {
             return;
         }
 
-        System.out.printf("%-8s %-14s %-16s %-12s%n",
-                "Trial", "Events", "Selected Events", "Time (ms)");
+        System.out.printf("%-8s %-14s %-16s %-12s %-18s%n",
+                "Trial", "Events", "Selected Events", "Time (ms)", "Allocated (bytes)");
         for (Benchmark.BenchmarkResult result : results) {
             if (result.isTimedOut()) {
-                System.out.printf("%-8d %-14d %-16s %-12s%n",
-                        result.getTrial(), result.getEventCount(), "TIMEOUT", "TIMEOUT");
+                System.out.printf("%-8d %-14d %-16s %-12s %-18s%n",
+                        result.getTrial(), result.getEventCount(), "TIMEOUT", "TIMEOUT", "TIMEOUT");
             } else {
-                System.out.printf("%-8d %-14d %-16d %-12.3f%n",
+                String allocatedText = result.getAllocatedBytes() < 0
+                        ? "N/A" : String.valueOf(result.getAllocatedBytes());
+                System.out.printf("%-8d %-14d %-16d %-12.3f %-18s%n",
                         result.getTrial(), result.getEventCount(),
-                        result.getSelectedCount(), result.getExecutionTime());
+                        result.getSelectedCount(), result.getExecutionTime(), allocatedText);
             }
         }
 
         double average = Benchmark.calculateAverage(results);
+        double averageAllocated = Benchmark.calculateAverageAllocatedBytes(results);
         if (average < 0) {
             System.out.println("Average: no completed trials");
         } else {
-            System.out.printf("Average: %.3f ms%n", average);
+            System.out.printf("Average: %.3f ms | ", average);
+            if (averageAllocated < 0) {
+                System.out.println("allocated memory: unavailable");
+            } else {
+                System.out.printf("allocated memory: %.1f bytes/run%n", averageAllocated);
+            }
         }
     }
 
@@ -100,12 +108,14 @@ public class OutputHandler {
             List<Benchmark.BenchmarkResult> greedyResults) {
         double bruteAverage = Benchmark.calculateAverage(bruteResults);
         double greedyAverage = Benchmark.calculateAverage(greedyResults);
+        double bruteAllocated = Benchmark.calculateAverageAllocatedBytes(bruteResults);
+        double greedyAllocated = Benchmark.calculateAverageAllocatedBytes(greedyResults);
 
         System.out.println("\n=== Algorithm Comparison ===");
-        System.out.printf("%-16s %-18s %-16s%n",
-                "Algorithm", "Selected Events", "Average (ms)");
-        printComparisonRow("Brute Force", bruteResults, bruteAverage);
-        printComparisonRow("Greedy", greedyResults, greedyAverage);
+        System.out.printf("%-16s %-18s %-16s %-24s%n",
+            "Algorithm", "Selected Events", "Average (ms)", "Allocated bytes/run");
+        printComparisonRow("Brute Force", bruteResults, bruteAverage, bruteAllocated);
+        printComparisonRow("Greedy", greedyResults, greedyAverage, greedyAllocated);
 
         System.out.println("\nAverage Runtime Chart (each # is relative runtime):");
         double longestTime = Math.max(bruteAverage, greedyAverage);
@@ -116,12 +126,22 @@ public class OutputHandler {
 
         printRuntimeBar("Brute Force", bruteAverage, longestTime);
         printRuntimeBar("Greedy", greedyAverage, longestTime);
+
+        double largestAllocation = Math.max(bruteAllocated, greedyAllocated);
+        System.out.println("\nAverage Allocation Chart (each # is relative allocated memory):");
+        if (largestAllocation < 0) {
+            System.out.println("Memory allocation measurement is unavailable on this JVM.");
+        } else {
+            printAllocationBar("Brute Force", bruteAllocated, largestAllocation);
+            printAllocationBar("Greedy", greedyAllocated, largestAllocation);
+        }
     }
 
     private static void printComparisonRow(
             String name,
             List<Benchmark.BenchmarkResult> results,
-            double average) {
+            double average,
+            double averageAllocated) {
         String selectedCount = "N/A";
         for (Benchmark.BenchmarkResult result : results) {
             if (!result.isTimedOut()) {
@@ -131,7 +151,10 @@ public class OutputHandler {
         }
 
         String averageText = average < 0 ? "N/A" : String.format("%.3f", average);
-        System.out.printf("%-16s %-18s %-16s%n", name, selectedCount, averageText);
+        String allocationText = averageAllocated < 0
+            ? "N/A" : String.format("%.1f", averageAllocated);
+        System.out.printf("%-16s %-18s %-16s %-24s%n",
+            name, selectedCount, averageText, allocationText);
     }
 
     private static void printRuntimeBar(String name, double average, double longestTime) {
@@ -144,5 +167,20 @@ public class OutputHandler {
         barLength = Math.max(1, barLength);
         System.out.printf("%-12s | %-40s %.3f ms%n",
                 name, "#".repeat(barLength), average);
+    }
+
+    private static void printAllocationBar(
+            String name,
+            double averageAllocated,
+            double largestAllocation) {
+        if (averageAllocated < 0) {
+            System.out.printf("%-12s | allocation unavailable%n", name);
+            return;
+        }
+
+        int barLength = (int) Math.round(averageAllocated / largestAllocation * 40);
+        barLength = Math.max(1, barLength);
+        System.out.printf("%-12s | %-40s %.1f bytes/run%n",
+                name, "#".repeat(barLength), averageAllocated);
     }
 }
